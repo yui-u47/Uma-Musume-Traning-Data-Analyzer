@@ -1,58 +1,47 @@
-import json
+import argparse
+import sys
 
-import numpy as np
 import pandas as pd
 
-GIDS = json.load(open("data/gids.json"))
-DOCUMENT_ID = "1Axt8wCL-um4cg6LLgkkUrH3iEzycwukGivAwNIaQWso"
-URL = f"https://docs.google.com/spreadsheets/d/{DOCUMENT_ID}/export?format=csv&gid=[GID]"
+DOCUMENT_ID:str = "1Axt8wCL-um4cg6LLgkkUrH3iEzycwukGivAwNIaQWso"
+URL:str = f"https://docs.google.com/spreadsheets/d/{DOCUMENT_ID}/export?format=csv&gid=[GID]"
 
-def __GetData(Title):
-    try:
-        df = pd.read_csv(URL.replace('[GID]',GIDS[Title][0]))
-        return df.to_numpy()
-    except:
-        return e
+with open('data/uma-data.csv', 'rb') as file:
+    GIDS:pd.DataFrame = pd.read_csv(file)
 
-def HelpCommand():
-    Umas = []
-    for data in GIDS:
-        Umas.append(data)
-    
-    print("Exact code for every Uma:")
-    print("UMA | CODE")
-    for uma in Umas:
-        print(f"{GIDS[uma][1]} : {uma}" )
+def __GetData(title:str) -> pd.DataFrame:
+    matches:pd.Series = GIDS.loc[GIDS['TITLE'] == title, 'GID']
 
-def CheckCommand(UserInput, flags):
-    if len(flags) > 0:
-        for flag in flags:
-            match flag:
-                case '--best':
-                    Data = __GetData(UserInput[len(UserInput)-1])
+    if matches.empty:
+        print(f"Error: Title '{title}' not found.")
+        sys.exit(1)
 
-                    if len(Data) > 0:
-                        BestPlay = []
-                        BestRate = 0
+    gid:str = str(matches.iloc[0])
+    df:pd.DataFrame = pd.read_csv(URL.replace('[GID]',gid))
+    return df
 
-                        for d in Data:
-                            if d[12] > BestRate:
-                                BestRate = d[12]
-                                BestPlay = d
+def TitlesCommand(args:argparse.Namespace) -> None:
+    df:pd.DataFrame = pd.DataFrame()
 
-                        stats = f"""| SPEED | STAMINA | POWER | GUTS | WIT | 
-| {d[2]} | {d[3]} | {d[4]} | {d[5]} | {d[6]} |"""
+    match args.filter:
+        case 'all':
+            df['NAME'] = GIDS['NAME']
+            df['TITLE'] = GIDS['TITLE']
 
-                        print(f"Rating: {d[12]}")
-                        print(stats)
-                        print(f"Scenario Link: {d[13]}")
-                        print(f"Total Skill Points: {d[8]}")
-                        print(f"Win-rate: {d[10]/d[9]}%")
-                        print(f"Total Fans: {d[11]}")
-                        print(f"Deck: {d[14]}")
-                    else:
-                        print("There are no playthroughs register yet.")
-    else:
-        Data = __GetData(UserInput[1])
+            df = df.sort_values(by=(args.sort).upper(), ignore_index=True)
+        case 'stallion':
+            df['NAME'] = GIDS[(GIDS['GENDER'] == 'M') | (GIDS['GENDER'] == 'I')]['NAME']
+            df['TITLE'] = GIDS[(GIDS['GENDER'] == 'M') | (GIDS['GENDER'] == 'I')]['TITLE']
 
-        print(f"There are {len(Data)} playthroughs resgister in the {GIDS[UserInput[1]][1]} database.")
+            df = df.sort_values(by=(args.sort).upper(), ignore_index=True)
+        case 'mare':
+            df['NAME'] = GIDS[(GIDS['GENDER'] == 'F') | (GIDS['GENDER'] == 'I')]['NAME']
+            df['TITLE'] = GIDS[(GIDS['GENDER'] == 'F') | (GIDS['GENDER'] == 'I')]['TITLE']
+
+            df = df.sort_values(by=(args.sort).upper(), ignore_index=True)
+
+    print(df.to_string())
+
+def SummaryCommand(args:argparse.Namespace) -> None:
+    df:pd.DataFrame = __GetData(args.title)
+    print(df.value_counts().sum())
